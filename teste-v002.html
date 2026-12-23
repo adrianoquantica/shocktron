@@ -191,6 +191,32 @@ async function executarTeste(tipo) {
 
         }
 
+                registrar("CARACTERES DA CHAVE: " +
+          token.length);
+
+        registrar("FORMATO HEXADECIMAL: " +
+          (/^[a-f0-9]{64}$/i.test(token)
+            ? "OK" : "INVALIDO"));
+
+        const bytes = new TextEncoder()
+          .encode(token);
+
+        const digest = await crypto.subtle.digest(
+          "SHA-256", bytes
+        );
+
+        const hash = Array.from(
+          new Uint8Array(digest)
+        ).map(function(b) {
+
+          return b.toString(16)
+            .padStart(2, "0");
+
+        }).join("");
+
+        registrar("IDENTIFICADOR SHA256: " +
+          hash.substring(0, 16));
+
         esperado = "PONG";
 
       }
