@@ -1,5 +1,6 @@
+
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" translate="no">
 
 <head>
 
@@ -7,6 +8,8 @@
 
 <meta name="viewport"
       content="width=device-width, initial-scale=1.0">
+
+<meta name="google" content="notranslate">
 
 <title>SHOCKTRON V002 - Diagnóstico</title>
 
@@ -36,7 +39,7 @@ h1 {
   margin-bottom: 30px;
 }
 
-input, button {
+input, button, textarea {
   width: 100%;
   padding: 15px;
   margin: 8px 0;
@@ -44,10 +47,16 @@ input, button {
   font-size: 16px;
 }
 
-input {
+input, textarea {
   background: #101f30;
   color: white;
   border: 1px solid #4cdefa;
+  font-family: Arial, sans-serif;
+}
+
+textarea {
+  min-height: 100px;
+  resize: vertical;
 }
 
 button {
@@ -73,6 +82,19 @@ pre {
   color: #7dffa7;
 }
 
+.separador {
+  border: none;
+  border-top: 1px solid #30465c;
+  margin: 25px 0;
+}
+
+.secao {
+  color: #4cdefa;
+  font-size: 14px;
+  font-weight: bold;
+  margin-bottom: 5px;
+}
+
 .rodape {
   text-align: center;
   color: #64748b;
@@ -89,7 +111,7 @@ pre {
 <h1>SHOCKTRON</h1>
 
 <div class="subtitulo">
-  V002 - DIAGNÓSTICO DE COMUNICAÇÃO
+  V002 - DIAGNÓSTICO DE COMUNICAÇÃO E IA
 </div>
 
 <button id="btnGet">
@@ -111,10 +133,26 @@ pre {
   3 - TESTAR PING AUTORIZADO
 </button>
 
+<hr class="separador">
+
+<div class="secao">
+  CONVERSAÇÃO INTELIGENTE
+</div>
+
+<textarea
+  id="pergunta"
+  maxlength="1000"
+  placeholder="Digite sua pergunta para o SHOCKTRON..."
+></textarea>
+
+<button id="btnConversa">
+  4 - TESTAR CONVERSAÇÃO COM IA
+</button>
+
 <pre id="log">Aguardando teste...</pre>
 
 <div class="rodape">
-  SHOCKTRON V002 | COMUNICAÇÃO REV 02
+  SHOCKTRON V002 | COMUNICAÇÃO REV 03
 </div>
 
 <script>
@@ -138,14 +176,19 @@ async function executarTeste(tipo) {
   botoes.forEach(b => b.disabled = true);
 
   log.textContent = "SHOCKTRON V002\n";
+
   registrar("============================");
 
   const inicio = Date.now();
 
   const controlador = new AbortController();
 
+  const limiteTempo =
+    tipo === "conversa" ? 45000 : 20000;
+
   const timeout = setTimeout(
-    () => controlador.abort(), 20000
+    () => controlador.abort(),
+    limiteTempo
   );
 
   try {
@@ -166,6 +209,8 @@ async function executarTeste(tipo) {
     } else {
 
       let token = "";
+      let acao = "ping";
+      let pergunta = "";
 
       if (tipo === "invalido") {
 
@@ -177,7 +222,11 @@ async function executarTeste(tipo) {
 
       } else {
 
-        registrar("TESTE: PING AUTORIZADO");
+        registrar(
+          tipo === "conversa"
+            ? "TESTE: CONVERSACAO COM IA"
+            : "TESTE: PING AUTORIZADO"
+        );
 
         token = document
           .getElementById("token")
@@ -186,17 +235,30 @@ async function executarTeste(tipo) {
         if (!token) {
 
           registrar("ERRO: INFORME A CHAVE.");
+          registrar("RESULTADO: REPROVADO");
 
           return;
 
         }
 
-                registrar("CARACTERES DA CHAVE: " +
+        registrar("CARACTERES DA CHAVE: " +
           token.length);
 
+        const formatoValido =
+          /^[a-f0-9]{64}$/i.test(token);
+
         registrar("FORMATO HEXADECIMAL: " +
-          (/^[a-f0-9]{64}$/i.test(token)
-            ? "OK" : "INVALIDO"));
+          (formatoValido ? "OK" : "INVALIDO"));
+
+        if (!formatoValido) {
+
+          registrar("ERRO: CHAVE INVALIDA.");
+          registrar("SOLICITACAO NAO ENVIADA.");
+          registrar("RESULTADO: REPROVADO");
+
+          return;
+
+        }
 
         const bytes = new TextEncoder()
           .encode(token);
@@ -219,6 +281,38 @@ async function executarTeste(tipo) {
 
         esperado = "PONG";
 
+        if (tipo === "conversa") {
+
+          pergunta = document
+            .getElementById("pergunta")
+            .value.trim();
+
+          if (!pergunta) {
+
+            registrar("ERRO: DIGITE UMA PERGUNTA.");
+            registrar("RESULTADO: REPROVADO");
+
+            return;
+
+          }
+
+          if (pergunta.length > 1000) {
+
+            registrar("ERRO: PERGUNTA MUITO LONGA.");
+            registrar("RESULTADO: REPROVADO");
+
+            return;
+
+          }
+
+          acao = "conversa";
+
+          registrar("============================");
+          registrar("PERGUNTA: " + pergunta);
+          registrar("============================");
+
+        }
+
       }
 
       opcoes.method = "POST";
@@ -227,14 +321,28 @@ async function executarTeste(tipo) {
         "Content-Type": "text/plain;charset=UTF-8"
       };
 
-      opcoes.body = JSON.stringify({
+      const solicitacao = {
         token: token,
-        acao: "ping"
-      });
+        acao: acao
+      };
+
+      if (tipo === "conversa") {
+
+        solicitacao.pergunta = pergunta;
+
+      }
+
+      opcoes.body = JSON.stringify(solicitacao);
 
     }
 
     registrar("CONECTANDO AO SERVIDOR...");
+
+    if (tipo === "conversa") {
+
+      registrar("AGUARDANDO RESPOSTA DA IA...");
+
+    }
 
     const resposta = await fetch(
       SERVIDOR, opcoes
@@ -244,7 +352,7 @@ async function executarTeste(tipo) {
 
     const dados = await resposta.json();
 
-    registrar("TEMPO: " +
+    registrar("TEMPO TOTAL: " +
       (Date.now() - inicio) + " ms");
 
     registrar("============================");
@@ -260,6 +368,47 @@ async function executarTeste(tipo) {
         dados.ok === true &&
         dados.servidor === "SHOCKTRON" &&
         dados.versao === "V002";
+
+    } else if (tipo === "conversa") {
+
+      aprovado =
+        resposta.ok &&
+        dados.ok === true &&
+        typeof dados.texto === "string" &&
+        dados.texto.trim().length > 0;
+
+      if (aprovado) {
+
+        registrar("============================");
+        registrar("RESPOSTA DO SHOCKTRON:");
+        registrar("");
+        registrar(dados.texto);
+        registrar("");
+
+        registrar("MODELO: " +
+          (dados.modelo ?? "NAO INFORMADO"));
+
+        registrar("TEMPO DA IA: " +
+          (dados.tempoMs != null
+            ? dados.tempoMs + " ms"
+            : "NAO INFORMADO"));
+
+        registrar("TOKENS: " +
+          (dados.tokens ?? "NAO INFORMADO"));
+
+      } else {
+
+        registrar("============================");
+
+        registrar("FALHA NA CONVERSACAO.");
+
+        if (dados.texto) {
+
+          registrar(dados.texto);
+
+        }
+
+      }
 
     } else {
 
@@ -309,6 +458,11 @@ document.getElementById("btnInvalido")
 document.getElementById("btnPing")
   .addEventListener("click", () => {
     executarTeste("ping");
+  });
+
+document.getElementById("btnConversa")
+  .addEventListener("click", () => {
+    executarTeste("conversa");
   });
 
 </script>
