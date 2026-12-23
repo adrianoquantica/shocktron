@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0">
+
+<title>SHOCKTRON V002 - Diagnóstico</title>
+
+<style>
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: #07121f;
+  color: #4cdefa;
+  font-family: Arial, sans-serif;
+  padding: 20px;
+  max-width: 600px;
+  margin: auto;
+}
+
+h1 {
+  text-align: center;
+  letter-spacing: 4px;
+}
+
+.subtitulo {
+  text-align: center;
+  color: #a0aec0;
+  margin-bottom: 30px;
+}
+
+input, button {
+  width: 100%;
+  padding: 15px;
+  margin: 8px 0;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+input {
+  background: #101f30;
+  color: white;
+  border: 1px solid #4cdefa;
+}
+
+button {
+  background: #4cdefa;
+  color: #07121f;
+  border: none;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+pre {
+  background: #101f30;
+  border: 1px solid #30465c;
+  padding: 15px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 180px;
+  color: #7dffa7;
+}
+
+.rodape {
+  text-align: center;
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 25px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>SHOCKTRON</h1>
+
+<div class="subtitulo">
+  V002 - DIAGNÓSTICO DE COMUNICAÇÃO
+</div>
+
+<button id="btnGet">
+  1 - TESTAR SERVIDOR GET
+</button>
+
+<button id="btnInvalido">
+  2 - TESTAR ACESSO NÃO AUTORIZADO
+</button>
+
+<input
+  type="password"
+  id="token"
+  placeholder="Chave de acesso SHOCKTRON"
+  autocomplete="off"
+  spellcheck="false">
+
+<button id="btnPing">
+  3 - TESTAR PING AUTORIZADO
+</button>
+
+<pre id="log">Aguardando teste...</pre>
+
+<div class="rodape">
+  SHOCKTRON V002 | COMUNICAÇÃO REV 01
+</div>
+
+<script>
+
+const SERVIDOR =
+  "https://script.google.com/macros/s/AKfycbwqBPyyihB2Fq3eJSb5c4xAMYDYUafWf3Wlsv7zD7K3-kuWh2k6RJPxluZMuqxx9089/exec";
+
+const log = document.getElementById("log");
+
+function registrar(texto) {
+
+  log.textContent += "\n" + texto;
+
+}
+
+async function executarTeste(tipo) {
+
+  const botoes =
+    document.querySelectorAll("button");
+
+  botoes.forEach(b => b.disabled = true);
+
+  log.textContent = "SHOCKTRON V002\n";
+  registrar("============================");
+
+  const inicio = Date.now();
+
+  const controlador = new AbortController();
+
+  const timeout = setTimeout(
+    () => controlador.abort(), 20000
+  );
+
+  try {
+
+    let opcoes = {
+      method: "GET",
+      redirect: "follow",
+      credentials: "omit",
+      signal: controlador.signal
+    };
+
+    let esperado = "";
+
+    if (tipo === "get") {
+
+      registrar("TESTE: GET STATUS");
+
+    } else {
+
+      let token = "";
+
+      if (tipo === "invalido") {
+
+        registrar("TESTE: ACESSO INVALIDO");
+
+        token = "INVALIDO";
+
+        esperado = "ACESSO_NEGADO";
+
+      } else {
+
+        registrar("TESTE: PING AUTORIZADO");
+
+        token = document
+          .getElementById("token")
+          .value.trim();
+
+        if (!token) {
+
+          registrar("ERRO: INFORME A CHAVE.");
+
+          return;
+
+        }
+
+        esperado = "PONG";
+
+      }
+
+      opcoes.method = "POST";
+
+      opcoes.headers = {
+        "Content-Type": "text/plain;charset=UTF-8"
+      };
+
+      opcoes.body = JSON.stringify({
+        token: token,
+        acao: "ping"
+      });
+
+    }
+
+    registrar("CONECTANDO AO SERVIDOR...");
+
+    const resposta = await fetch(
+      SERVIDOR, opcoes
+    );
+
+    registrar("HTTP: " + resposta.status);
+
+    const dados = await resposta.json();
+
+    registrar("TEMPO: " +
+      (Date.now() - inicio) + " ms");
+
+    registrar("============================");
+
+    registrar(JSON.stringify(dados, null, 2));
+
+    let aprovado = false;
+
+    if (tipo === "get") {
+
+      aprovado =
+        resposta.ok &&
+        dados.ok === true &&
+        dados.servidor === "SHOCKTRON" &&
+        dados.versao === "V002";
+
+    } else {
+
+      aprovado =
+        resposta.ok &&
+        dados.codigo === esperado &&
+        dados.ok === (tipo === "ping");
+
+    }
+
+    registrar("============================");
+
+    registrar(
+      "RESULTADO: " +
+      (aprovado ? "APROVADO" : "REPROVADO")
+    );
+
+  } catch (erro) {
+
+    registrar("============================");
+    registrar("ERRO: " + erro.name);
+    registrar("DETALHE: " + erro.message);
+    registrar("RESULTADO: REPROVADO");
+
+  } finally {
+
+    clearTimeout(timeout);
+
+    document.getElementById("token").value = "";
+
+    botoes.forEach(b => b.disabled = false);
+
+  }
+
+}
+
+document.getElementById("btnGet")
+  .addEventListener("click", () => {
+    executarTeste("get");
+  });
+
+document.getElementById("btnInvalido")
+  .addEventListener("click", () => {
+    executarTeste("invalido");
+  });
+
+document.getElementById("btnPing")
+  .addEventListener("click", () => {
+    executarTeste("ping");
+  });
+
+</script>
+
+</body>
+
+</html>
