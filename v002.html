@@ -152,6 +152,10 @@
     .acesso button { margin-top: 8px; cursor: pointer; }
     button:disabled { opacity: .45; cursor: default; }
     .status { overflow-wrap: anywhere; }
+    .acesso .lembrar { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; font-size: 14px; }
+    .acesso .lembrar input { width: auto; }
+    #btnDesconectar { margin-top: 15px; padding: 8px 12px; border: 1px solid #607d94; border-radius: 8px; background: transparent; color: #a0b4c8; cursor: pointer; }
+    [hidden] { display: none !important; }
   </style>
 
 </head>
@@ -181,14 +185,16 @@
 
     <div class="acesso" id="painelAcesso">
       <input type="password" id="token" placeholder="Chave de acesso SHOCKTRON" autocomplete="off" spellcheck="false" aria-label="Chave de acesso">
+      <label class="lembrar"><input type="checkbox" id="lembrar"> Lembrar este dispositivo</label>
       <button id="btnConectar">CONECTAR</button>
     </div>
     <button class="mic" id="botaoMic" disabled aria-label="Falar com SHOCKTRON">
       &#127908;
     </button>
 
+    <button id="btnDesconectar" hidden>DESCONECTAR E ESQUECER CHAVE</button>
     <div class="footer">
-      V002 | VOZ + IA - REV 01
+      V002 | VOZ + IA - REV 02
     </div>
 
   </div>
@@ -196,7 +202,7 @@
   <script>
 
     // ========================================
-    // SHOCKTRON V002 - REV 01
+    // SHOCKTRON V002 - REV 02
     // MOTOR DE COMUNICACAO POR VOZ
     // ========================================
 
@@ -206,7 +212,26 @@
     var tokenSessao = '';
     var SERVIDOR = 'https://script.google.com/macros/s/AKfycbwqBPyyihB2Fq3eJSb5c4xAMYDYUafWf3Wlsv7zD7K3-kuWh2k6RJPxluZMuqxx9089/exec';
 
+    var CHAVE_LOCAL = 'shocktron.v002.access';
+    function esquecerChave() {
+      try { localStorage.removeItem(CHAVE_LOCAL); return true; }
+      catch (erro) { return false; }
+    }
+    function desconectar() {
+      if (ocupado) return;
+      tokenSessao = '';
+      var apagou = esquecerChave();
+      document.getElementById('painelAcesso').hidden = false;
+      document.getElementById('token').value = '';
+      document.getElementById('lembrar').checked = false;
+      finalizar(apagou ? 'Desconectado. Chave local removida.' :
+        'Desconectado. Não foi possível apagar a chave local; limpe os dados do site.');
+    }
     function atualizarBotoes() {
+      document.getElementById('btnDesconectar').hidden = !tokenSessao;
+      document.getElementById('btnDesconectar').disabled = ocupado;
+      document.getElementById('token').disabled = ocupado;
+      document.getElementById('lembrar').disabled = ocupado;
       document.getElementById('botaoMic').disabled = ocupado || !tokenSessao;
       document.getElementById('btnConectar').disabled = ocupado;
     }
@@ -230,10 +255,12 @@
       }
     }
 
-    async function conectar() {
+    async function conectar(chaveAutomatica) {
       if (ocupado) return;
       var campo = document.getElementById('token');
-      var chave = campo.value.trim();
+      var automatico = typeof chaveAutomatica === 'string';
+      var chave = automatico ? chaveAutomatica : campo.value.trim();
+      var lembrar = automatico || document.getElementById('lembrar').checked;
       campo.value = '';
       if (!/^[a-f0-9]{64}$/i.test(chave)) {
         atualizarStatus('Informe a chave de 64 caracteres.');
@@ -247,12 +274,24 @@
         var dados = await solicitar({token: chave, acao: 'ping'}, 20000);
         if (!dados || dados.ok !== true || dados.codigo !== 'PONG' ||
             dados.servidor !== 'SHOCKTRON' || dados.versao !== 'V002') {
-          finalizar('Acesso não autorizado ou resposta inválida.');
+          if (dados && dados.codigo === 'ACESSO_NEGADO') {
+            var apagou = esquecerChave();
+            document.getElementById('lembrar').checked = false;
+            finalizar(apagou ? 'Acesso negado. Informe uma chave válida.' : 'Acesso negado. Limpe os dados do site.');
+          } else {
+            finalizar('Resposta inválida. Tente novamente.');
+          }
           return;
         }
         tokenSessao = chave;
         document.getElementById('painelAcesso').hidden = true;
-        finalizar('Conectado! Toque no microfone.');
+        var salvo = true;
+        if (lembrar) {
+          try { localStorage.setItem(CHAVE_LOCAL, chave); }
+          catch (erro) { salvo = false; }
+        } else { salvo = esquecerChave(); }
+        finalizar(salvo ? 'Conectado! Toque no microfone.' :
+          'Conectado, mas não foi possível atualizar a chave local.');
       } catch (erro) {
         finalizar('Falha na conexão. Tente novamente.');
       }
@@ -277,8 +316,10 @@
         }, 45000);
         if (dados && dados.codigo === 'ACESSO_NEGADO') {
           tokenSessao = '';
+          var apagou = esquecerChave();
+          document.getElementById('lembrar').checked = false;
           document.getElementById('painelAcesso').hidden = false;
-          finalizar('Acesso negado. Conecte-se novamente.');
+          finalizar(apagou ? 'Acesso negado. Conecte-se novamente.' : 'Acesso negado. Limpe os dados do site.');
           return;
         }
         if (!dados || dados.ok !== true || typeof dados.texto !== 'string' || !dados.texto.trim()) {
@@ -557,9 +598,19 @@
     document.getElementById('botaoMic')
       .addEventListener('click', iniciarEscuta);
 
-    document.getElementById('btnConectar').addEventListener('click', conectar);
+    document.getElementById('btnConectar').addEventListener('click', function() { conectar(); });
+    document.getElementById('btnDesconectar').addEventListener('click', desconectar);
     atualizarBotoes();
     atualizarStatus('Informe a chave para conectar.');
+    try {
+      var chaveSalva = localStorage.getItem(CHAVE_LOCAL);
+      if (chaveSalva && /^[a-f0-9]{64}$/i.test(chaveSalva)) {
+        document.getElementById('lembrar').checked = true;
+        conectar(chaveSalva);
+      } else if (chaveSalva) { esquecerChave(); }
+    } catch (erro) {
+      atualizarStatus('Armazenamento local indisponível. Conecte-se manualmente.');
+    }
 
   </script>
 
